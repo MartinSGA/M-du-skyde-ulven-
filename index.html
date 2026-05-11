@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>Ulvevagten – Hvornår må du skyde ulven?</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background:#E0CEB8;
+  padding:16px;
+}
+
+.game {
+  max-width:720px;
+  margin:auto;
+  background:#1c1c1c;
+  color:#fff;
+  padding:24px;
+  border-radius:16px;
+  position:relative;
+  overflow:hidden;
+}
+
+h1 { margin-top:0; }
+
+.top {
+  display:flex;
+  justify-content:space-between;
+  font-weight:600;
+  margin-bottom:8px;
+}
+
+.timer {
+  height:6px;
+  background:#333;
+  border-radius:4px;
+  overflow:hidden;
+  margin:12px 0;
+}
+
+.bar {
+  height:100%;
+  background:#1a73e8;
+  width:100%;
+}
+
+.scenario {
+  font-size:1.1rem;
+  margin:16px 0;
+  position:relative;
+  z-index:2;
+}
+
+.question {
+  font-weight:600;
+  margin-bottom:6px;
+}
+
+.buttons {
+  display:flex;
+  gap:10px;
+  position:relative;
+  z-index:2;
+}
+
+button {
+  flex:1;
+  padding:14px;
+  border-radius:10px;
+  border:none;
+  font-size:0.95rem;
+  cursor:pointer;
+}
+
+.yes { background:#2e7d32; color:white; }
+.no { background:#c62828; color:white; }
+.gray { background:#f9a825; color:black; }
+
+.feedback {
+  margin-top:16px;
+  padding:14px;
+  border-radius:10px;
+  position:relative;
+  z-index:2;
+}
+
+.good { background:#2e7d32; }
+.bad { background:#c62828; }
+.mid { background:#f9a825; color:black; }
+
+.consequence {
+  margin-top:10px;
+  padding:12px;
+  border-radius:8px;
+  background:#000;
+  border:1px solid #444;
+  font-size:0.9rem;
+}
+
+.disclaimer {
+  margin-top:20px;
+  font-size:0.8rem;
+  color:#ccc;
+  position:relative;
+  z-index:2;
+}
+
+/* Ulv */
+.wolf {
+  position:absolute;
+  right:-40px;
+  bottom:-20px;
+  width:220px;
+  opacity:0.12;
+  z-index:1;
+  pointer-events:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+  <div id="wolfContainer"></div>
+
+  <h1>🐺 Ulvevagten</h1>
+
+  <div class="top">
+    <div id="progress">Spørgsmål 1 / 15</div>
+    <div id="lives">❤️❤️❤️</div>
+  </div>
+
+  <div class="timer"><div id="bar" class="bar"></div></div>
+
+  <div id="scenario" class="scenario"></div>
+
+  <div class="buttons">
+    <button class="yes" onclick="answer('yes')">✅ Ja, du må skyde</button>
+    <button class="no" onclick="answer('no')">❌ Nej, du må ikke</button>
+    <button class="gray" onclick="answer('gray')">⚠️ Gråzone</button>
+  </div>
+
+  <div id="feedback"></div>
+
+  <div class="disclaimer">
+    Spillet er vejledende. Kun myndigheder kan afgøre konkrete sager.
+  </div>
+</div>
+
+<script>
+/* Ulve-illustrationer */
+const wolves = {
+  stand:`<svg class="wolf" viewBox="0 0 512 512"><path fill="#fff" d="M96 384c32-64 96-96 160-96s128 32 160 96H96z"/></svg>`,
+  walk:`<svg class="wolf" viewBox="0 0 512 512"><path fill="#fff" d="M64 352c96-32 224-32 320 0l64 32H64z"/></svg>`,
+  sit:`<svg class="wolf" viewBox="0 0 512 512"><path fill="#fff" d="M160 384c0-64 32-128 96-128s96 64 96 128H160z"/></svg>`,
+  group:`<svg class="wolf" viewBox="0 0 512 512"><path fill="#fff" d="M64 384c32-48 96-80 128-80s96 32 128 80H64z"/><path fill="#fff" d="M256 384c32-48 96-80 128-80s64 32 64 80H256z"/></svg>`,
+  close:`<svg class="wolf" viewBox="0 0 512 512"><path fill="#fff" d="M32 384c64-96 192-128 288-96 64 32 96 64 128 96H32z"/></svg>`
+};
+
+/* Scenarier – alle matchet */
+const scenarios = [
+{ text:"En ulv står 40 meter fra dig på en mark og kigger på dig.", correct:"no", wolf:"stand",
+  why:"Ulven er fredet. Observation alene giver ingen ret til regulering.",
+  consequence:"Ulovlig skydning kan føre til bøde, fængsel og frakendelse af jagttegn." },
+
+{ text:"En ulv er trængt ind bag et ulvesikret hegn og angriber dine får.", correct:"yes", wolf:"close",
+  why:"For at forhindre alvorlig skade på husdyr kan regulering være tilladt.", consequence:null },
+
+{ text:"Ulven ses gentagne gange tæt på en landsby.", correct:"gray", wolf:"walk",
+  why:"Gentagne observationer kræver myndighedsvurdering – ikke selvtægt.",
+  consequence:"Skydning uden tilladelse kan føre til straffesag." },
+
+{ text:"Du føler dig utryg og ser en ulv på afstand.", correct:"no", wolf:"stand",
+  why:"Utryghed er ikke juridisk grundlag for regulering.",
+  consequence:"Motiv påvirker ikke strafansvar." },
+
+{ text:"Ulven udgør en akut og konkret risiko for menneskers sikkerhed.", correct:"yes", wolf:"close",
+  why:"Ved akut fare kan øjeblikkelig regulering være berettiget.", consequence:null },
+
+{ text:"Ulven løber væk, da den ser dig.", correct:"no", wolf:"walk",
+  why:"Sky adfærd er normal og udelukker regulering.",
+  consequence:"Skydning i denne situation er klart ulovlig." },
+
+{ text:"En ulv cirkler omkring din jagthund.", correct:"yes", wolf:"close",
+  why:"Akut trussel mod jagthund kan berettige regulering.", consequence:null },
+
+{ text:"Ulven opholder sig 25 meter fra mennesker i reguleringszone.", correct:"yes", wolf:"stand",
+  why:"I særlige zoner kan afstand under 30 meter give mulighed for regulering.", consequence:null },
+
+{ text:"Ulven har tidligere angrebet i området.", correct:"gray", wolf:"group",
+  why:"Historik kan indgå i vurdering, men giver ikke automatisk ret.",
+  consequence:"Selvtægt uden tilladelse er strafbar." },
+
+{ text:"Du mangler jagttegn, men ulven angriber.", correct:"no", wolf:"close",
+  why:"Kun personer med gyldigt jagttegn må skyde.",
+  consequence:"Manglende jagttegn forværrer straffen." },
+
+{ text:"Ulven mangler skyhed tæt på beboelse.", correct:"gray", wolf:"sit",
+  why:"Kan indikere problemulv, men kræver myndighedens afgørelse.",
+  consequence:"Egen handling uden tilladelse er ulovlig." },
+
+{ text:"Ulven går roligt gennem villakvarter om natten.", correct:"no", wolf:"walk",
+  why:"Tilstedeværelse er ikke i sig selv nok.",
+  consequence:"Skydning uden akut fare er strafbar." },
+
+{ text:"Du har fået en tidsbegrænset reguleringstilladelse.", correct:"yes", wolf:"stand",
+  why:"Gyldig tilladelse giver ret til regulering i perioden.", consequence:null },
+
+{ text:"Ulven ignorerer gentagne skræmmeforsøg.", correct:"gray", wolf:"sit",
+  why:"Manglende effekt kan føre til tilladelse – ikke selvtægt.",
+  consequence:"Handling uden tilladelse er ulovlig." },
+
+{ text:"Du skyder ulven, men indberetter det ikke.", correct:"no", wolf:"stand",
+  why:"Indberetning er en del af lovlig regulering.",
+  consequence:"Manglende indberetning kan føre til sanktioner." }
+];
+
+let i=0, lives=3, timer, time=100;
+const bar=document.getElementById("bar");
+
+function startTimer(){
+ clearInterval(timer);
+ time=100;
+ bar.style.width="100%";
+ timer=setInterval(()=>{
+  time--;
+  bar.style.width=time+"%";
+  if(time<=0){ clearInterval(timer); loseLife("Tiden løb ud."); }
+ },140);
+}
+
+function render(){
+ if(i>=scenarios.length || lives<=0){ end(); return; }
+ const s=scenarios[i];
+ document.getElementById("scenario").innerHTML=
+ `<div class="question">Spørgsmål: Må du skyde ulven i denne situation?</div>${s.text}`;
+ document.getElementById("feedback").innerHTML="";
+ document.getElementById("progress").textContent=`Spørgsmål ${i+1} / ${scenarios.length}`;
+ document.getElementById("wolfContainer").innerHTML = wolves[s.wolf];
+ startTimer();
+}
+
+function answer(choice){
+ clearInterval(timer);
+ const s=scenarios[i];
+ const correct=choice===s.correct;
+ if(!correct) lives--;
+ show(correct,s);
+}
+
+function loseLife(msg){
+ lives--;
+ document.getElementById("feedback").innerHTML=
+ `<div class="feedback bad">Forkert<br>${msg}</div>`;
+ updateLives();
+ setTimeout(()=>{ i++; render(); },4000);
+}
+
+function show(ok,s){
+ updateLives();
+ let html=`<div class="feedback ${ok?'good':(s.correct==='gray'?'mid':'bad')}">
+ ${ok?'Korrekt':'Forkert'}<br>${s.why}</div>`;
+ if(!ok && s.consequence){
+  html+=`<div class="consequence"><strong>Mulig konsekvens:</strong><br>${s.consequence}</div>`;
+ }
+ document.getElementById("feedback").innerHTML=html;
+ setTimeout(()=>{ i++; render(); },4000);
+}
+
+function updateLives(){
+ document.getElementById("lives").textContent="❤️".repeat(lives);
+}
+
+function end(){
+ document.querySelector(".buttons").style.display="none";
+ document.querySelector(".timer").style.display="none";
+ let msg=lives<=0?"Du løb tør for liv.":"Spillet er gennemført.";
+ document.getElementById("scenario").innerHTML=
+ `<h2>${msg}</h2>
+ <p>Spillet viser, hvor snævre reglerne for at skyde ulve er.</p>`;
+}
+
+render();
+</script>
+
+</body>
+</html>
+``
